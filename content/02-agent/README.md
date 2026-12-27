@@ -11,7 +11,7 @@
        ↓
 ③ 深入子方向       deep-topics/           ← 记忆 / 上下文 / 规划 / 论文
        ↓
-④ 运行时可靠性     harness/               ← 真实事故拆解
+④ 运行时可靠性     harness/               ← 事故复盘与测试实战
        ↓
 ⑤ 拆解业界方案     deep-dives/            ← OMC / gstack / Letta
        ↓
@@ -85,12 +85,13 @@
 
 ## ④ Harness · 运行时可靠性
 
-> Agent loop 跑起来会怎么坏——真实事故的第一性原理拆解。
+> 从真实故障和可复现的测试案例，看 Agent 在运行中会出什么问题。
 
 | 主题 | 一句话 | 链接 |
 |---|---|---|
 | **沙箱生命周期可靠性** | 从「文件工具全部失败」事故挖起：残留躲不掉，可靠等于残留能被收拾 | [agent-sandbox-lifecycle-reliability.md](harness/agent-sandbox-lifecycle-reliability.md) |
 | **Agent 退化循环（doom loop）** | 一个「背景」空转 5 步：缺的不是更高的步数上限，是无进展检测和弃权式终止 | [agent-doom-loop.md](harness/agent-doom-loop.md) |
+| **工具执行前的授权校验** | 两次订阅都成功，为什么只有一次应该通过？用 agentest 回放授权撤销前后的写入 | [用户撤回授权后，Agent 还是把邮箱加进了名单](harness/agentest-consent-revocation.md) |
 
 ---
 
@@ -164,9 +165,10 @@
 │   ├── planning-reasoning/          规划与推理
 │   └── papers/                      论文解读
 │
-├── harness/                     ← ④ 运行时可靠性（真实事故）
+├── harness/                     ← ④ 运行时可靠性（事故复盘与测试实战）
 │   ├── agent-sandbox-lifecycle-reliability.md
-│   └── agent-doom-loop.md
+│   ├── agent-doom-loop.md
+│   └── agentest-consent-revocation.md
 │
 ├── deep-dives/                  ← ⑤ 业界方案拆解
 │   ├── omc/
