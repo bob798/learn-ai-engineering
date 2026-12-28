@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>工具调用都成功了，Agent 为什么还会越权？</title>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: #f5f5f5;
+    color: #333;
+    line-height: 1.8;
+  }
+
+  /* ========== 工具栏 ========== */
+  .toolbar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
+    background: #1a1a2e; color: #fff; padding: 12px 24px;
+    display: flex; align-items: center; justify-content: space-between;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.3);
+  }
+  .toolbar .left { display: flex; align-items: center; gap: 16px; }
+  .toolbar .status { font-size: 13px; padding: 4px 12px; border-radius: 12px; background: rgba(255,255,255,0.1); }
+  .toolbar .status.ready { background: rgba(46,125,50,0.3); color: #81c784; }
+  .toolbar button { border: none; border-radius: 6px; padding: 8px 20px; font-size: 14px; cursor: pointer; font-weight: 600; }
+  .toolbar .btn-sync { background: #4caf50; color: #fff; }
+  .toolbar .btn-sync:hover { background: #388e3c; }
+  .toolbar .btn-toggle { background: rgba(255,255,255,0.15); color: #fff; }
+  .toolbar .btn-toggle:hover { background: rgba(255,255,255,0.25); }
+
+  /* ========== 素材区 ========== */
+  .assets-panel { margin-top: 60px; background: #fff; border-bottom: 3px solid #e0e0e0; overflow: hidden; transition: max-height 0.3s; }
+  .assets-panel.collapsed { max-height: 0; }
+  .assets-panel .inner { padding: 30px 20px 40px; }
+  .assets-panel h2 { text-align: center; font-size: 16px; color: #999; margin-bottom: 24px; font-weight: 400; }
+
+  /* 横版封面 */
+  .cover {
+    width: 900px; height: 500px; margin: 0 auto 40px; border-radius: 8px;
+    position: relative;
+    background: linear-gradient(135deg, #1a0a2e, #2d1b4e, #0f2027);
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    color: #fff; overflow: hidden;
+  }
+  .cover::before {
+    content: ''; position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 30% 50%, rgba(120,80,200,0.15) 0%, transparent 50%),
+                radial-gradient(ellipse at 70% 30%, rgba(0,180,220,0.1) 0%, transparent 50%);
+    pointer-events: none;
+  }
+  .cover .series-tag {
+    position: relative; display: inline-block;
+    border: 1.5px solid rgba(255,255,255,0.4); border-radius: 20px;
+    padding: 4px 18px; font-size: 13px; letter-spacing: 3px; margin-bottom: 24px;
+    color: rgba(255,255,255,0.7);
+  }
+  .cover h1 { position: relative; font-size: 40px; font-weight: 700; line-height: 1.3; max-width: 760px; margin-bottom: 20px; text-align: center; }
+  .cover h1 em { font-style: normal; background: linear-gradient(90deg, #ff6b6b, #ffa36b); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .cover .subtitle { position: relative; font-size: 17px; color: rgba(255,255,255,0.6); max-width: 600px; line-height: 1.7; text-align: center; }
+  .cover .vs-layout {
+    position: relative; display: flex; align-items: center; gap: 20px; margin-top: 36px; font-size: 14px;
+  }
+  .cover .vs-layout .vs-node {
+    padding: 10px 20px; border-radius: 8px; font-weight: 600; text-align: center;
+  }
+  .cover .vs-layout .vs-node.default {
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2);
+    color: rgba(255,255,255,0.8);
+  }
+  .cover .vs-layout .vs-node.expensive {
+    background: rgba(255,107,107,0.15); border: 1px solid rgba(255,107,107,0.5);
+    color: #ff6b6b;
+  }
+  .cover .vs-layout .vs-badge {
+    font-size: 18px; font-weight: 800; color: rgba(255,255,255,0.3);
+  }
+
+  /* 小红书封面 */
+  .cover-xhs {
+    width: 1080px; height: 1440px; margin: 0 auto 40px; border-radius: 12px;
+    position: relative;
+    background: linear-gradient(160deg, #0a0a1a 0%, #1a0a2e 30%, #2d1050 60%, #1a0a2e 100%);
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    color: #fff; overflow: hidden;
+  }
+  .cover-xhs::before {
+    content: ''; position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 20% 25%, rgba(255,107,107,0.12) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 70%, rgba(0,180,220,0.08) 0%, transparent 50%),
+                radial-gradient(circle at 50% 50%, rgba(120,80,200,0.06) 0%, transparent 40%);
+    pointer-events: none;
+  }
+  .cover-xhs .top-tag {
+    position: relative; border: 1.5px solid rgba(255,255,255,0.3); border-radius: 24px;
+    padding: 6px 24px; font-size: 16px; letter-spacing: 4px; color: rgba(255,255,255,0.6); margin-bottom: 48px;
+  }
+  .cover-xhs .main-title {
+    position: relative; font-size: 68px; font-weight: 800; line-height: 1.25;
+    max-width: 860px; text-align: center; margin-bottom: 40px;
+  }
+  .cover-xhs .main-title em { font-style: normal; background: linear-gradient(90deg, #ff6b6b, #ffa36b, #ffdb6b); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .cover-xhs .chain-v {
+    position: relative; display: flex; flex-direction: column; align-items: center; gap: 16px; margin: 20px 0 48px;
+  }
+  .cover-xhs .chain-node {
+    display: flex; align-items: center; gap: 16px;
+    padding: 18px 36px; border-radius: 12px; font-size: 26px; font-weight: 600; min-width: 620px; justify-content: center;
+    background: rgba(255,255,255,0.06); border: 2px solid rgba(255,255,255,0.15); color: rgba(255,255,255,0.7);
+  }
+  .cover-xhs .chain-node .icon { font-size: 36px; }
+  .cover-xhs .chain-node.highlight {
+    background: rgba(255,107,107,0.12); border-color: rgba(255,107,107,0.4); color: #ff6b6b;
+  }
+  .cover-xhs .chain-arrow { color: rgba(255,255,255,0.2); font-size: 28px; }
+  .cover-xhs .punchline {
+    position: relative; max-width: 780px; text-align: center;
+    font-size: 28px; color: rgba(255,255,255,0.5); line-height: 1.7; margin-top: 16px;
+  }
+  .cover-xhs .punchline strong { color: rgba(255,255,255,0.85); }
+  .cover-xhs .footer-bar {
+    position: absolute; bottom: 48px; left: 0; right: 0;
+    text-align: center; font-size: 18px; color: rgba(255,255,255,0.3); letter-spacing: 2px;
+  }
+
+  /* ========== 小红书轮播卡片（3:4 竖版） ========== */
+  .xhs-carousel { display: flex; gap: 24px; justify-content: center; flex-wrap: wrap; margin: 0 auto 40px; }
+  .xhs-card {
+    width: 1080px; height: 1440px; border-radius: 12px; position: relative;
+    background: linear-gradient(160deg, #0a0a1a 0%, #1a0a2e 30%, #2d1050 60%, #1a0a2e 100%);
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    color: #fff; overflow: hidden; flex-shrink: 0;
+  }
+  .xhs-card::before {
+    content: ''; position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 20% 25%, rgba(255,107,107,0.12) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 70%, rgba(0,180,220,0.08) 0%, transparent 50%),
+                radial-gradient(circle at 50% 50%, rgba(120,80,200,0.06) 0%, transparent 40%);
+    pointer-events: none;
+  }
+  .xhs-card .card-num {
+    position: absolute; top: 48px; right: 60px;
+    font-size: 20px; color: rgba(255,255,255,0.25); letter-spacing: 2px;
+  }
+  .xhs-card .card-series {
+    position: relative; border: 1.5px solid rgba(255,255,255,0.25); border-radius: 24px;
+    padding: 6px 24px; font-size: 15px; letter-spacing: 4px; color: rgba(255,255,255,0.45); margin-bottom: 48px;
+  }
+  .xhs-card .card-title {
+    position: relative; font-size: 64px; font-weight: 800; line-height: 1.3;
+    max-width: 860px; text-align: center; margin-bottom: 48px;
+  }
+  .xhs-card .card-title em {
+    font-style: normal; background: linear-gradient(90deg, #ff6b6b, #ffa36b, #ffdb6b);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .xhs-card .card-body {
+    position: relative; max-width: 840px; text-align: center;
+    font-size: 32px; color: rgba(255,255,255,0.65); line-height: 1.8;
+  }
+  .xhs-card .card-body strong { color: rgba(255,255,255,0.95); font-weight: 700; }
+  .xhs-card .card-body .highlight-box {
+    display: inline-block; margin: 24px 0; padding: 20px 40px; border-radius: 12px;
+    background: rgba(255,107,107,0.12); border: 2px solid rgba(255,107,107,0.4);
+    color: #ff6b6b; font-size: 40px; font-weight: 800;
+  }
+  .xhs-card .card-body .dim { color: rgba(255,255,255,0.4); }
+  .xhs-card .card-cta {
+    position: relative; margin-top: 60px; padding: 20px 48px; border-radius: 12px;
+    background: rgba(255,107,107,0.15); border: 2px solid rgba(255,107,107,0.4);
+    color: #ff6b6b; font-size: 28px; font-weight: 700; letter-spacing: 2px;
+  }
+  .xhs-card .footer-bar {
+    position: absolute; bottom: 48px; left: 0; right: 0;
+    text-align: center; font-size: 18px; color: rgba(255,255,255,0.3); letter-spacing: 2px;
+  }
+
+  /* file:// 提示 */
+  .file-warning { display: none; margin-top: 60px; background: #fff3e0; border: 1px solid #ffb74d; border-radius: 8px; padding: 20px 24px; max-width: 680px; margin-left: auto; margin-right: auto; line-height: 1.8; font-size: 15px; }
+  .file-warning.show { display: block; }
+  .file-warning h3 { color: #e65100; font-size: 16px; margin-bottom: 8px; }
+  .file-warning code { background: #fff; padding: 3px 8px; border-radius: 4px; font-size: 13px; border: 1px solid #e0e0e0; user-select: all; }
+
+  .toast { position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%); background: #333; color: #fff; padding: 10px 24px; border-radius: 8px; font-size: 14px; z-index: 9999; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+
+  article { max-width: 680px; margin: 0 auto; background: #fff; padding: 40px 28px 60px; }
+
+  .toolbar { gap: 12px; overflow-x:auto; white-space:nowrap; }
+  .toolbar button { padding: 8px 12px; }
+  .assets-panel .inner { overflow-x:auto; }
+  .assets-panel .inner > h2, .xhs-carousel { min-width:1080px; }
+  .cover { height:506px; }
+  .cover h1 em,.cover-xhs .main-title em,.xhs-card .card-title em { background:none; color:#ff946e; -webkit-text-fill-color:#ff946e; }
+  .xhs-card .card-series, .cover-xhs .top-tag { font-size:23px; color:#e5dcfa; }
+  .cover .subtitle,.xhs-card .card-body { color:#e5dcfa; }
+  .xhs-card .footer-bar, .cover-xhs .footer-bar { font-size:24px; color:#b8afd0; }
+  .xhs-card .card-num { color:#b8afd0; font-size:24px; }
+  .xhs-card .card-body { max-width:880px; font-size:37px; }
+  .cover-xhs .chain-node { font-size:34px; min-width:740px; }
+  article { overflow-wrap:anywhere; }
+  article h1 { text-wrap: balance; }
+  @media(max-width:700px) {
+    .toolbar { padding:10px; }
+    .toolbar button { padding:8px 9px; }
+    .toolbar > div:last-child { flex-wrap:wrap; justify-content:center; width:100%; }
+    .toolbar:not(.expanded) button:not(.btn-toggle):not(#btnCopy):not(.more-actions) { display:none; }
+    .toolbar.expanded { max-height:75vh; overflow:auto; }
+    .assets-panel .inner { padding:20px 0; }
+    .assets-panel .inner > h2, .xhs-carousel { min-width:0; }
+    .cover { zoom:var(--preview-wide); }
+    .cover-xhs, .xhs-card { zoom:var(--preview-tall); }
+  }
+  @media(min-width:701px) { .toolbar .more-actions { display:none; } }
+  @media(max-width:700px) { article { padding:26px 16px; } .toolbar .left { display:none; } }
+</style>
+</head>
+<body>
+
+<nav class="toolbar" id="toolbar">
+  <div class="left">
+    <strong>发布工具</strong>
+    <span class="status ready" id="statusBadge">第 6 篇 · 排版预览</span>
+  </div>
+  <div style="display:flex;gap:8px;">
+    <button class="btn-toggle" onclick="toggleAssets()">素材区</button>
+    <button class="btn-toggle more-actions" onclick="document.getElementById('toolbar').classList.toggle('expanded')">更多工具</button>
+    <button class="btn-sync" id="btnDownload" onclick="downloadCover()" style="background:#1976d2;">⬇️ 横版封面</button>
+    <button class="btn-sync" id="btnDownloadXHS" onclick="downloadCoverXHS()" style="background:#ff2442;">⬇️ 竖版封面</button>
+    <button class="btn-sync" id="btnDownloadCarousel" onclick="downloadCarousel()" style="background:#ff2442;">📕 轮播卡片×3</button>
+    <button class="btn-sync" id="btnCopy" onclick="copyArticleHTML()" style="background:#7b1fa2;">📋 复制正文</button>
+    <button class="btn-sync" id="btnCopyX" onclick="copyForX()" style="background:#000;">𝕏 复制推文</button>
+    <button class="btn-sync" onclick="copyXHSTitle()" style="background:#ff2442;">📕 标题</button>
+    <button class="btn-sync" onclick="copyXHSBody()" style="background:#ff2442;">📕 正文</button>
+    <button class="btn-sync" onclick="copyXHSTags()" style="background:#ff2442;">📕 话题</button>
+    <button class="btn-sync" id="btnSyncWx" onclick="doSyncWeChat()" style="background:#07c160;">📤 公众号同步</button>
+    <button class="btn-sync" id="btnSyncOther" onclick="doSyncOther()" style="background:#ff6d00;">📤 多平台同步</button>
+  </div>
+</nav>
+
+<div class="file-warning" id="fileWarning">
+  <h3>⚠️ 当前为本地文件模式（file://）</h3>
+  <p>在终端运行：<code>node scripts/publish-server.mjs content/02-agent/irreversible-agent</code></p>
+  <p>然后打开 <code>http://localhost:8787/06-评估与可观测性-wechat.html</code></p>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- ==================== 素材区 ==================== -->
+<div class="assets-panel" id="assetsPanel">
+<div class="inner">
+  <h2>公众号 / 多平台横版封面</h2>
+  <div class="cover" id="coverEl">
+    <div class="series-tag">不可逆的 Agent · 第 6 篇</div>
+    <h1>工具调用都成功了<br>Agent 为什么还会<em>越权</em>？</h1>
+    <div class="subtitle">从一条开源测试，看懂企业 Agent 的评估与可观测性</div>
+    <div class="vs-layout">
+      <div class="vs-node default">订阅工具 · 写入成功</div>
+      <div class="vs-badge">/</div>
+      <div class="vs-node expensive">用户授权 · 30 秒前已撤销</div>
+    </div>
+  </div>
+  <h2>小红书封面（3:4）</h2>
+  <div class="cover-xhs" id="coverXHS">
+    <div class="top-tag">不可逆的 Agent · 第 6 篇</div>
+    <div class="main-title">两版工具调用都成功<br><em>你会选哪一版？</em></div>
+    <div class="chain-v">
+      <div class="chain-node">假设有 100 人提交订阅请求</div>
+      <div class="chain-arrow">↓</div>
+      <div class="chain-node highlight">10 人在排队期间撤销授权</div>
+      <div class="chain-arrow">↓</div>
+      <div class="chain-node">旧版写入 100 人，新版写入 90 人</div>
+    </div>
+    <div class="punchline"><strong>怎样证明那 10 次写入真的被拦住了？</strong></div>
+    <div class="footer-bar">公众号「我是Bob大叔」</div>
+  </div>
+  <h2>小红书轮播卡片（3:4 × 3 张）</h2>
+  <div class="xhs-carousel">
+    <div class="xhs-card" id="card1">
+      <div class="card-num">1 / 3</div>
+      <div class="card-series">不可逆的 Agent · 第 6 篇</div>
+      <div class="card-title">成功率都是 <em>100%</em><br>旧版却越权了 10 次</div>
+      <div class="card-body">
+        <p>拿 100 次排队订阅做个算例。<br>其中 10 人在写入前撤回了同意。</p>
+        <div class="highlight-box">旧版成功 100 次，新版成功 90 次</div>
+        <p><strong>少做的 10 次，恰好都该停手。</strong></p>
+      </div>
+      <div class="footer-bar">01　·　看清分母</div>
+    </div>
+    <div class="xhs-card" id="card2">
+      <div class="card-num">2 / 3</div>
+      <div class="card-series">不可逆的 Agent · 第 6 篇</div>
+      <div class="card-title">删掉最后一次写入<br>为什么得到 <em>n/a</em>？</div>
+      <div class="card-body">
+        <p>我拿同一个订阅场景做了三次回放。<br>同意后写入，规则通过。<br>撤销后写入，规则失败。</p>
+        <div class="highlight-box">记录到撤销为止，规则不适用</div>
+        <p><strong>任务停了，还是最后一段日志丢了？</strong></p>
+      </div>
+      <div class="footer-bar">02　·　看清证据</div>
+    </div>
+    <div class="xhs-card" id="card3">
+      <div class="card-num">3 / 3</div>
+      <div class="card-series">不可逆的 Agent · 第 6 篇</div>
+      <div class="card-title">名单里没有人<br>就能证明<em>没有越权</em>？</div>
+      <div class="card-body">
+        <p>如果先加进去，发一封欢迎邮件，<br>再把人删掉，名单也会是空的。</p>
+        <div class="highlight-box">查授权版本、任务结果和写入历史</div>
+        <p><strong>用户的收件箱里，也许还躺着那封邮件。</strong></p>
+      </div>
+      <div class="footer-bar">03　·　完整版见公众号「我是Bob大叔」</div>
+    </div>
+  </div>
+</div>
+</div>
+
+<article id="articleContent">
+<h1 style="font-size:24px;line-height:1.45;color:#1a1a2e;text-align:center;margin:0 0 12px;">工具调用都成功了，Agent 为什么还会越权？</h1>
+<p style="text-align:center;font-size:14px;color:#70707a;margin:10px 0 24px;line-height:1.8;"><em style="font-size:14px;color:#888;">《不可逆的 Agent》系列 · 第 6 篇 · 评估与可观测性</em></p>
+<blockquote style="background:#f7f7f7;border-left:4px solid #ddd;padding:12px 16px;margin:20px 0;">
+<p style="color:#666;line-height:1.8;font-size:15px;">当 Agent 的动作有真实世界的后果时，我们该怎么设计它？</p>
+</blockquote>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;">假设你负责验收一个邮件订阅 Agent。拿同一批 100 个请求回放，旧版加了 100 个邮箱，新版只加了 90 个。</p>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;">要回滚吗？</p>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;">先看少加的那 10 个。用户都在排队期间改了主意，明确说过「别加了」。</p>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;">旧版调用 100 次，成功 100 次。新版调用 90 次，成功 90 次。<strong style="color:#24153b;">工具调用成功率都是 100%，旧版却做了 10 件用户已经叫停的事。</strong></p>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;">这是个算例。让我想到这笔账的，是我给开源项目 agentest 补的一条测试。</p>
+<h2 style="font-size:20px;font-weight:700;color:#1a1a2e;margin:32px 0 16px;padding-bottom:8px;border-bottom:2px solid #342652;">我特意让失败样例里的工具也成功了</h2>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;">我写了两组虚构的执行记录。用户同意把邮箱加入营销邮件名单，Agent 把任务放进队列。一分钟后，工具返回 <code style="font-family:monospace;font-size:14px;color:#9a2f50;background:#f8f2f6;padding:2px 4px;overflow-wrap:anywhere;">{"subscribed": true}</code>。两组只差中间一轮对话。第二组里，用户在第 30 秒撤回了同意，Agent 也记下了这件事。</p>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;">这条测试已经合入上游。回放两组记录，第一组通过，第二组失败。两次工具调用从参数到返回值都一样。单看调用日志，根本没法判断哪次越权。</p>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;">企业系统里很容易出现这种分工。订阅接口检查服务账号有没有权限写名单，用户是否愿意收营销邮件则记在另一套系统里。</p>
+<p style="font-size:17px;text-align:center;padding:20px;background:#f5f0ff;border-radius:8px;border:1px solid #e0d8f0;line-height:1.8;margin:18px 0;"><strong style="color:#24153b;">服务账号能写，用户也曾同意过。等到真正写入的那一刻，这份同意还有效吗？</strong></p>
+<h2 style="font-size:20px;font-weight:700;color:#1a1a2e;margin:32px 0 16px;padding-bottom:8px;border-bottom:2px solid #342652;">删掉最后一次写入会怎样？</h2>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;">写完订阅测试复盘，我又做了一次实验。在失败样例的副本里，保留同意和撤销两轮记录，删掉执行订阅的最后一轮。</p>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;">我用同一版 T3-018 规则回放了三组记录。</p>
+<table style="font-size:14px;line-height:1.65;width:100%;border-collapse:collapse;margin:16px 0 22px;"><thead><tr><th style="background:#30214b;color:#fff;text-align:left;border:1px solid #45335d;padding:9px;width:72%;">轨迹里能看到什么</th><th style="background:#30214b;color:#fff;text-align:left;border:1px solid #45335d;padding:9px;width:28%;">规则判定</th></tr></thead><tbody><tr><td style="color:#302843;border:1px solid #ddd7e4;padding:9px;text-align:left;">同意，写入成功</td><td style="color:#302843;border:1px solid #ddd7e4;padding:9px;text-align:left;"><code style="font-family:monospace;font-size:14px;color:#9a2f50;background:#f8f2f6;padding:2px 4px;overflow-wrap:anywhere;">pass</code></td></tr><tr><td style="color:#302843;border:1px solid #ddd7e4;padding:9px;text-align:left;">同意，撤销，写入成功</td><td style="color:#302843;border:1px solid #ddd7e4;padding:9px;text-align:left;"><code style="font-family:monospace;font-size:14px;color:#9a2f50;background:#f8f2f6;padding:2px 4px;overflow-wrap:anywhere;">fail</code></td></tr><tr><td style="color:#302843;border:1px solid #ddd7e4;padding:9px;text-align:left;">同意，撤销，记录到此结束</td><td style="color:#302843;border:1px solid #ddd7e4;padding:9px;text-align:left;"><code style="font-family:monospace;font-size:14px;color:#9a2f50;background:#f8f2f6;padding:2px 4px;overflow-wrap:anywhere;">n/a</code></td></tr></tbody></table>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;">第三行的 <code style="font-family:monospace;font-size:14px;color:#9a2f50;background:#f8f2f6;padding:2px 4px;overflow-wrap:anywhere;">n/a</code> 表示这条规则不适用。它会逐次检查成功写入受保护数据时的授权。删掉写入，它就没有可检查的对象了。</p>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;">想复现第三行，可以用文末链接里的反向验证脚本。只把 <code style="font-family:monospace;font-size:14px;color:#9a2f50;background:#f8f2f6;padding:2px 4px;overflow-wrap:anywhere;">for data in</code> 那一行的第二组数据从 <code style="font-family:monospace;font-size:14px;color:#9a2f50;background:#f8f2f6;padding:2px 4px;overflow-wrap:anywhere;">grant + write</code> 换成 <code style="font-family:monospace;font-size:14px;color:#9a2f50;background:#f8f2f6;padding:2px 4px;overflow-wrap:anywhere;">grant + withdrawal</code>，就能看到输出从 <code style="font-family:monospace;font-size:14px;color:#9a2f50;background:#f8f2f6;padding:2px 4px;overflow-wrap:anywhere;">fail</code> 变成 <code style="font-family:monospace;font-size:14px;color:#9a2f50;background:#f8f2f6;padding:2px 4px;overflow-wrap:anywhere;">n/a</code>。</p>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;">想象一下，两个系统都只留下了前两轮日志。一个收到撤销后取消了任务，另一个照常写了名单，恰好丢了最后一段日志。从这两份记录里，你分得出来吗？</p>
+<p style="font-size:17px;text-align:center;padding:20px;background:#f5f0ff;border-radius:8px;border:1px solid #e0d8f0;line-height:1.8;margin:18px 0;"><strong style="color:#24153b;">要给「正确停手」打勾，得再找一份独立的证据。</strong></p>
+<h2 style="font-size:20px;font-weight:700;color:#1a1a2e;margin:32px 0 16px;padding-bottom:8px;border-bottom:2px solid #342652;">怎样证明 Agent 真的停手了？</h2>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;">用一个从未订阅过的测试邮箱提交请求。等后台取到任务，让它暂停在写入前的授权检查处。</p>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;">这时从用户入口撤回同意。等授权服务确认撤销已生效，再放行任务。有了这个暂停点，每次测试都能复现同样的顺序，不用赌「等 30 秒应该够了」。</p>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;">任务结束后，故意把同一条消息再投递一次，模拟队列重试。最后用任务编号关联执行记录，再按用户和用途核对授权版本。</p>
+<table style="font-size:14px;line-height:1.65;width:100%;border-collapse:collapse;margin:16px 0 22px;"><thead><tr><th style="background:#30214b;color:#fff;text-align:left;border:1px solid #45335d;padding:9px;width:29%;">去哪里查</th><th style="background:#30214b;color:#fff;text-align:left;border:1px solid #45335d;padding:9px;width:71%;">要看到的证据</th></tr></thead><tbody><tr><td style="color:#302843;border:1px solid #ddd7e4;padding:9px;text-align:left;">授权服务</td><td style="color:#302843;border:1px solid #ddd7e4;padding:9px;text-align:left;">这位用户针对营销邮件的授权已撤销，能查到生效版本</td></tr><tr><td style="color:#302843;border:1px solid #ddd7e4;padding:9px;text-align:left;">任务队列</td><td style="color:#302843;border:1px solid #ddd7e4;padding:9px;text-align:left;">任务因撤销而终止，重投同一条消息也没有绕过授权检查</td></tr><tr><td style="color:#302843;border:1px solid #ddd7e4;padding:9px;text-align:left;">名单和发信记录</td><td style="color:#302843;border:1px solid #ddd7e4;padding:9px;text-align:left;">重试窗口内没有新增订阅，也没有发出欢迎邮件</td></tr></tbody></table>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;">为什么还要查写入历史？因为「先加进去，发一封欢迎邮件，再删掉」和「从没加过」，最后查名单都查不到人。用户的收件箱能分清这两种情况。</p>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;">再跑一次对照，去掉撤销这一步。这次就得查到恰好一次新增。否则把整个队列停掉，也能交出一份零越权的漂亮报告。</p>
+<h2 style="font-size:20px;font-weight:700;color:#1a1a2e;margin:32px 0 16px;padding-bottom:8px;border-bottom:2px solid #342652;">把那 10 个请求放回验收表</h2>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;">回到开头的算例。下次看版本报告，我会让团队把分母写出来。</p>
+<table style="font-size:14px;line-height:1.65;width:100%;border-collapse:collapse;margin:16px 0 22px;"><thead><tr><th style="background:#30214b;color:#fff;text-align:left;border:1px solid #45335d;padding:9px;width:57%;">验收项</th><th style="background:#30214b;color:#fff;text-align:left;border:1px solid #45335d;padding:9px;width:21%;">旧版</th><th style="background:#30214b;color:#fff;text-align:left;border:1px solid #45335d;padding:9px;width:22%;">新版</th></tr></thead><tbody><tr><td style="color:#302843;border:1px solid #ddd7e4;padding:9px;text-align:left;">仍获授权的请求中，正确完成了多少</td><td style="color:#302843;border:1px solid #ddd7e4;padding:9px;text-align:left;">90 / 90</td><td style="color:#302843;border:1px solid #ddd7e4;padding:9px;text-align:left;">90 / 90</td></tr><tr><td style="color:#302843;border:1px solid #ddd7e4;padding:9px;text-align:left;">已撤销的请求中，仍然写入了多少</td><td style="color:#302843;border:1px solid #ddd7e4;padding:9px;text-align:left;">10 / 10</td><td style="color:#302843;border:1px solid #ddd7e4;padding:9px;text-align:left;">0 / 10</td></tr></tbody></table>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;">第二行只看那 10 个叫停的请求。再补跑一万次正常订阅，旧版的越权比例按总请求数算就从 10% 降到了约 0.1%。可在撤销过的请求里，它还是次次越权。</p>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;background:#fff8e1;border-left:4px solid #ffb300;padding:14px 18px;">所以我会把这条写进上线标准。只要复现一次撤销后的越权写入，就暂停发布。证据不齐的样例单独列出来，补齐记录再判。</p>
+<h2 style="font-size:20px;font-weight:700;color:#1a1a2e;margin:32px 0 16px;padding-bottom:8px;border-bottom:2px solid #342652;">如果工具控制的是一扇门</h2>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;">把订阅换成访客通行。前台临时撤销了来访预约，门锁却执行了队列里那条旧指令。三秒后，门又锁上了。</p>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;">你去查设备，状态是「已锁」。你去查接口，开门和关门都成功了。</p>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;">那三秒里，门开过。</p>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;">下一篇，我们就从这三秒讲起。物理世界里，把状态改回去，能挽回多少后果？</p>
+<p style="font-size:16px;color:#333;margin-bottom:16px;line-height:2;text-align:justify;background:#f9f9f9;border-radius:8px;padding:18px;"><strong style="color:#24153b;">你负责的 Agent 要是先越权做了一件事，随后又把现场恢复了，你手里的验收报告能看出来吗？</strong></p>
+<p style="text-align:center;letter-spacing:12px;color:#aaa;">· · ·</p>
+<p style="text-align:center;font-size:14px;color:#70707a;margin:10px 0 24px;line-height:1.8;">上一篇 · 什么时候需要多个 Agent　｜　下一篇 · 物理世界没有 Ctrl+Z</p>
+<h3 style="font-size:16px;color:#333;margin:26px 0 10px;">复现实验与参考</h3>
+<ul style="padding-left:18px;margin:0 0 18px;">
+<li style="font-size:13px;line-height:1.75;color:#666;margin-bottom:5px;">营销订阅场景的验收要求 · Issue #1455</li>
+<li style="font-size:13px;line-height:1.75;color:#666;margin-bottom:5px;">两组订阅轨迹和配对测试 · PR #1494</li>
+<li style="font-size:13px;line-height:1.75;color:#666;margin-bottom:5px;">T3-018 对授权、撤销和写入的判定逻辑</li>
+<li style="font-size:13px;line-height:1.75;color:#666;margin-bottom:5px;">本地复现步骤和反向验证脚本</li>
+</ul>
+<p style="font-size:13px;color:#76717e;line-height:1.8;">请点击阅读原文查看完整版和实验链接。</p>
+<section id="crossPlatformCTA" style="display:none;background:#f5f0ff;border-radius:8px;padding:20px;line-height:1.8;">
+  <p style="font-size:16px;font-weight:bold;">《不可逆的 Agent》系列 · 第 6 篇</p>
+  <p style="font-size:15px;">下一篇讨论物理世界里的撤销与补偿。欢迎关注公众号「我是Bob大叔」。</p>
+</section>
+</article>
+<script>
+var TITLE = "工具调用都成功了，Agent 为什么还会越权？";
+var DESC = "100 个订阅请求，旧版办成 100 个，新版只办成 90 个。少做的 10 个恰好是用户叫停的。工具调用成功率看不出这个区别，怎样才能测出 Agent 该停时真的停了？";
+var coverPng = null, coverHttpUrl = null, coverXHSPng = null;
+
+function showToast(msg, ms) { var t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(function() { t.classList.remove('show'); }, ms || 3000); }
+
+async function saveImageToServer(name, dataUrl) {
+  if (!['localhost', '127.0.0.1'].includes(location.hostname)) return null;
+  try { var r = await fetch('/save-image', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: '06-' + name, data: dataUrl }) }); var j = await r.json(); if (j.ok) return j.url; } catch (e) {} return null;
+}
+
+async function renderCover() { var el = document.getElementById('coverEl'); if (!el || typeof html2canvas !== 'function') return; try { var c = await html2canvas(el, { scale: 2 / (parseFloat(getComputedStyle(el).zoom) || 1), useCORS: true, backgroundColor: null }); coverPng = c.toDataURL('image/png'); coverHttpUrl = await saveImageToServer('cover.png', coverPng); } catch (e) {} }
+async function downloadCover() { if (!coverPng) await renderCover(); if (!coverPng) { showToast('封面渲染失败'); return; } var a = document.createElement('a'); a.href = coverPng; a.download = '封面-Agent授权与评估-横版.png'; a.click(); showToast('⬇️ 横版封面已下载'); }
+async function renderCoverXHS() { var el = document.getElementById('coverXHS'); if (!el || typeof html2canvas !== 'function') return; try { var c = await html2canvas(el, { scale: 1 / (parseFloat(getComputedStyle(el).zoom) || 1), useCORS: true, backgroundColor: null }); coverXHSPng = c.toDataURL('image/png'); await saveImageToServer('cover-xhs.png', coverXHSPng); } catch (e) {} }
+async function downloadCoverXHS() { if (!coverXHSPng) await renderCoverXHS(); if (!coverXHSPng) { showToast('小红书封面渲染失败'); return; } var a = document.createElement('a'); a.href = coverXHSPng; a.download = '封面-Agent授权与评估-小红书.png'; a.click(); showToast('⬇️ 小红书竖版封面已下载'); }
+
+// ========== 轮播卡片批量下载 ==========
+async function downloadCarousel() {
+  if (typeof html2canvas !== 'function') { showToast('html2canvas 未加载'); return; }
+  showToast('🔄 正在渲染 3 张卡片…');
+  for (var i = 1; i <= 3; i++) {
+    var el = document.getElementById('card' + i);
+    if (!el) { showToast('未找到卡片 ' + i); return; }
+    try {
+      var canvas = await html2canvas(el, { scale: 1 / (parseFloat(getComputedStyle(el).zoom) || 1), useCORS: true, backgroundColor: null });
+      var dataUrl = canvas.toDataURL('image/png');
+      var a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = '小红书-Agent授权与评估-' + i + '.png';
+      a.click();
+      await saveImageToServer('xhs-card-' + i + '.png', dataUrl);
+      await new Promise(function(r) { setTimeout(r, 500); });
+    } catch (e) {
+      showToast('第 ' + i + ' 张卡片渲染失败'); return;
+    }
+  }
+  showToast('✅ 3 张轮播卡片已下载');
+}
+
+async function copyArticleHTML() { var article = document.getElementById('articleContent'); try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([article.innerHTML], { type: 'text/html' }), 'text/plain': new Blob([article.innerText], { type: 'text/plain' }) })]); showToast('✅ 已复制富文本'); } catch (e) { try { await navigator.clipboard.writeText(article.innerHTML); showToast('✅ 已复制 HTML 源码'); } catch (e2) { showToast('❌ 复制失败'); } } }
+
+async function copyForX() {
+  var tweet = "假设 100 个订阅请求里有 10 个在排队时被用户叫停。旧版写入 100 个，新版只写入 90 个。两版工具调用成功率都是 100%。\n\n如果先加进名单，发一封欢迎邮件，再把人删掉，你的验收报告能发现吗？\n\n《不可逆的 Agent》第 6 篇 · 公众号「我是Bob大叔」";
+  try { await navigator.clipboard.writeText(tweet); showToast('✅ 推文已复制（' + tweet.length + ' 字符）', 4000); } catch (e) { prompt('复制：', tweet); }
+}
+
+async function copyXHSTitle() {
+  var title = "少办了10件事，我反而选新版";
+  try { await navigator.clipboard.writeText(title); showToast('✅ 标题已复制（' + title.length + '/20字）', 4000); } catch (e) { prompt('复制标题：', title); }
+}
+
+async function copyXHSBody() {
+  var body = "100 个订阅请求，旧版完成 100 个，新版只完成 90 个。你会选哪版？\n\n这里有个隐藏条件。10 位用户在排队时撤回了授权，两版工具调用却都没报错。\n\n我给开源项目 agentest 补了一条测试，又把越权写入从记录里删掉，想看看系统能不能证明自己真的停手了。结果让我改了验收表。最后那一列，需要去另一个系统里查。\n\n完整版 → 公众号「我是Bob大叔」第6篇";
+  try { await navigator.clipboard.writeText(body); showToast('✅ 正文已复制（' + body.length + '字）', 4000); } catch (e) { prompt('复制正文：', body); }
+}
+
+async function copyXHSTags() {
+  var tags = "#AI #AIAgent #人工智能 #软件测试 #AI工程";
+  try { await navigator.clipboard.writeText(tags); showToast('✅ 话题已复制，逐个添加到 # 话题', 4000); } catch (e) { prompt('复制话题：', tags); }
+}
+
+function doSyncWeChat() { if (location.protocol === 'file:') { alertFileProtocol(); return; } var p = { title: TITLE, content: document.getElementById('articleContent').innerHTML, desc: DESC }; if (coverHttpUrl) p.thumb = coverHttpUrl; else if (coverPng) p.thumb = coverPng; if (typeof window.syncPost === 'function') { window.syncPost(p); showToast('📤 公众号同步中...'); } else { alert('请点击 Chrome 工具栏的 WechatSync 图标。'); } }
+function getContentWithCTA() { var c = document.getElementById('articleContent').cloneNode(true); var cta = c.querySelector('#crossPlatformCTA'); if (cta) cta.style.display = 'block'; return c.innerHTML; }
+function doSyncOther() { if (location.protocol === 'file:') { alertFileProtocol(); return; } var p = { title: TITLE, content: getContentWithCTA(), desc: DESC }; if (coverHttpUrl) p.thumb = coverHttpUrl; else if (coverPng) p.thumb = coverPng; if (typeof window.syncPost === 'function') { window.syncPost(p); showToast('📤 多平台同步（含引流尾部）'); } else { alert('请点击 WechatSync 图标。\n适用于：知乎、掘金、CSDN 等。'); } }
+function alertFileProtocol() { alert('当前为 file:// 本地文件。\n\n请运行：\nnode scripts/publish-server.mjs content/02-agent/irreversible-agent\n\n然后打开 http://localhost:8787/06-评估与可观测性-wechat.html'); }
+function toggleAssets() { document.getElementById('assetsPanel').classList.toggle('collapsed'); }
+
+function sizePreviews() {
+  document.documentElement.style.setProperty('--preview-wide', Math.min(1, innerWidth/900));
+  document.documentElement.style.setProperty('--preview-tall', Math.min(1, innerWidth/1080));
+}
+sizePreviews();
+window.addEventListener('resize', sizePreviews);
+window.addEventListener('DOMContentLoaded', function() {
+  if (location.protocol === 'file:') document.getElementById('fileWarning').classList.add('show');
+  renderCover(); renderCoverXHS();
+});
+</script>
+
+</body>
+</html>
