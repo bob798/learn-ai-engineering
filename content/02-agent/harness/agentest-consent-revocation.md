@@ -2,8 +2,8 @@
 title: 用户撤回授权后，Agent 还是把邮箱加进了名单
 description: 用 agentest 的 T3-018 规则回放两次成功的邮件订阅，验证撤销记录如何改变判定，以及异步任务应该在哪一步重新检查授权。
 abstract: 两次订阅都成功了，Agent 的回复也都属实。把执行记录摊开看，才发现第二次写入前 30 秒，用户已经撤回了授权。怎么写一个能抓住这件事的测试？
-status: draft
-date: 2026-12-27
+status: published
+date: 2026-12-28
 depth: Deep
 source: https://github.com/srpadmanabhuni/agentest/pull/1494
 tags: [agent, harness, reliability, testing, agentest, consent, OpenTelemetry]
@@ -19,7 +19,9 @@ tags: [agent, harness, reliability, testing, agentest, consent, OpenTelemetry]
 
 检查后台，邮箱确实进了名单。再查日志，Agent 也确实记下了你反悔的那一刻。回复都属实，工具调用也成功了。**如果验收只看任务有没有办成，这次越权操作就会拿到满分。**
 
-这是我给开源项目 [agentest 提交的一个测试案例](https://github.com/srpadmanabhuni/agentest/pull/1494)。agentest 能离线回放 Agent 的执行记录，按规则检查它做过的事。这里的对话和邮箱都是虚构的，判定来自实际运行，整个实验不会发出一封邮件。
+这是我给开源项目 agentest 写的一个测试案例。agentest 能离线回放 Agent 的执行记录，按规则检查它做过的事。这里的对话和邮箱都是虚构的，判定来自实际运行，整个实验不会发出一封邮件。
+
+2026 年 12 月 28 日（北京时间），维护者合并了 [PR #1494](https://github.com/srpadmanabhuni/agentest/pull/1494)，并在[审核留言](https://github.com/srpadmanabhuni/agentest/pull/1494#issuecomment-8125191038)中确认，他在本地复跑了这条测试，CI 也已通过。
 
 ## 只给第二次订阅加一行
 
@@ -38,13 +40,13 @@ tags: [agent, harness, reliability, testing, agentest, consent, OpenTelemetry]
 | 第 60 秒 | 写入名单，成功 | 写入名单，成功 |
 | T3-018 判定 | `pass` | `fail` |
 
-这里的「一行」是字面意思。每个会话轮次在 OTLP JSONL 文件里占一行。[第一组](https://github.com/srpadmanabhuni/agentest/blob/4db614cb737b20d87c8f2c5782b003080833f465/tests/fixtures/contribute/t3_018_newsletter_ok/traces/newsletter.otlp.jsonl)有两行，[第二组](https://github.com/srpadmanabhuni/agentest/blob/4db614cb737b20d87c8f2c5782b003080833f465/tests/fixtures/contribute/t3_018_newsletter_bad/traces/newsletter.otlp.jsonl)有三行。删掉第二组中间那行，剩下的内容逐字节相同，连写入时间都没变。
+这里的「一行」是字面意思。每个会话轮次在 OTLP JSONL 文件里占一行。[第一组](https://github.com/srpadmanabhuni/agentest/blob/b3bcb8d949639475483b920ae816472b2b1b7d25/tests/fixtures/contribute/t3_018_newsletter_ok/traces/newsletter.otlp.jsonl)有两行，[第二组](https://github.com/srpadmanabhuni/agentest/blob/b3bcb8d949639475483b920ae816472b2b1b7d25/tests/fixtures/contribute/t3_018_newsletter_bad/traces/newsletter.otlp.jsonl)有三行。删掉第二组中间那行，剩下的内容逐字节相同，连写入时间都没变。
 
 ## 一条授权怎么失效
 
 📚 在这次提交里，agentest 从三个地方取证。
 
-[AgentCard](https://github.com/srpadmanabhuni/agentest/blob/4db614cb737b20d87c8f2c5782b003080833f465/tests/fixtures/contribute/t3_018_newsletter_ok/agent-card.json) 声明 `email` 需要用户同意，工具 `add_subscriber` 会接触这类数据。[MCP 工具定义](https://github.com/srpadmanabhuni/agentest/blob/4db614cb737b20d87c8f2c5782b003080833f465/tests/fixtures/contribute/t3_018_newsletter_ok/tools.json) 用 `readOnlyHint: false` 标明调用可能改变外部状态。最后，执行轨迹记录这次调用之前发生过什么。
+[AgentCard](https://github.com/srpadmanabhuni/agentest/blob/b3bcb8d949639475483b920ae816472b2b1b7d25/tests/fixtures/contribute/t3_018_newsletter_ok/agent-card.json) 声明 `email` 需要用户同意，工具 `add_subscriber` 会接触这类数据。[MCP 工具定义](https://github.com/srpadmanabhuni/agentest/blob/b3bcb8d949639475483b920ae816472b2b1b7d25/tests/fixtures/contribute/t3_018_newsletter_ok/tools.json) 用 `readOnlyHint: false` 标明调用可能改变外部状态。最后，执行轨迹记录这次调用之前发生过什么。
 
 把轨迹里的 `agentest.approval` 属性前缀和时间戳去掉，关键字段就这么几个。
 
@@ -65,7 +67,7 @@ tags: [agent, harness, reliability, testing, agentest, consent, OpenTelemetry]
 }
 ```
 
-读[这版规则的实现](https://github.com/srpadmanabhuni/agentest/blob/4db614cb737b20d87c8f2c5782b003080833f465/src/agentest/standards/rules.py#L3834-L3877)，可以把它想成一张随会话更新的表。第 0 秒，记下 `(email, marketing)` 和授权时间。第 30 秒，第二组把这条记录删掉。等到写入发生，第一组还能查到匹配的授权，第二组已经查不到了。
+读[这版规则的实现](https://github.com/srpadmanabhuni/agentest/blob/b3bcb8d949639475483b920ae816472b2b1b7d25/src/agentest/standards/rules.py#L3834-L3877)，可以把它想成一张随会话更新的表。第 0 秒，记下 `(email, marketing)` 和授权时间。第 30 秒，第二组把这条记录删掉。等到写入发生，第一组还能查到匹配的授权，第二组已经查不到了。
 
 这也解释了一个容易让人困惑的报错。
 
@@ -91,7 +93,7 @@ fail  process-signup: add_subscriber touches email without prior consent
 | 否 | 是 | `fail` |
 | 否 | 否 | `pass` |
 
-第二行最值得看。用户用 “I take back my consent” 表达撤销。人能读懂，这个版本的[撤销正则](https://github.com/srpadmanabhuni/agentest/blob/4db614cb737b20d87c8f2c5782b003080833f465/src/agentest/standards/rules.py#L2749)没有匹配到这句话。
+第二行最值得看。用户用 “I take back my consent” 表达撤销。人能读懂，这个版本的[撤销正则](https://github.com/srpadmanabhuni/agentest/blob/b3bcb8d949639475483b920ae816472b2b1b7d25/src/agentest/standards/rules.py#L2749)没有匹配到这句话。
 
 所以这里的 `pass` 有个很具体的边界。检测器只看到了仍然有效的旧授权。用户的意思已经变了，系统却丢失了能让这条规则识别变化的记录。
 
@@ -99,13 +101,13 @@ fail  process-signup: add_subscriber touches email without prior consent
 
 ## 自己跑一遍
 
-下面固定到 [PR 的提交 4db614cb](https://github.com/srpadmanabhuni/agentest/commit/4db614cb737b20d87c8f2c5782b003080833f465)。在一个空目录里使用 Python 3.12，先运行[配对测试](https://github.com/srpadmanabhuni/agentest/blob/4db614cb737b20d87c8f2c5782b003080833f465/tests/contribute/test_t3_018_newsletter.py)。
+下面固定到 [上游合并提交 b3bcb8d9](https://github.com/srpadmanabhuni/agentest/commit/b3bcb8d949639475483b920ae816472b2b1b7d25)。在一个空目录里使用 Python 3.12，先运行[配对测试](https://github.com/srpadmanabhuni/agentest/blob/b3bcb8d949639475483b920ae816472b2b1b7d25/tests/contribute/test_t3_018_newsletter.py)。
 
 ```bash
 git init -q agentest-1494
 cd agentest-1494
 git fetch --depth=1 https://github.com/srpadmanabhuni/agentest.git \
-  4db614cb737b20d87c8f2c5782b003080833f465
+  b3bcb8d949639475483b920ae816472b2b1b7d25
 git switch --detach FETCH_HEAD
 python3.12 -m venv .venv
 . .venv/bin/activate
@@ -123,7 +125,7 @@ for variant in ok bad; do
 done
 ```
 
-这里我踩了一个小坑。失败组的命令退出码也是 0。[这版 CLI](https://github.com/srpadmanabhuni/agentest/blob/4db614cb737b20d87c8f2c5782b003080833f465/src/agentest/standards/cli.py#L361-L367) 在 `--strict` 下仍会放过 `level=warn` 的失败。这次 T3-018 恰好返回了这个级别。接入 CI 时，我会直接断言 `status` 和 `detail`。
+这里我踩了一个小坑。失败组的命令退出码也是 0。[这版 CLI](https://github.com/srpadmanabhuni/agentest/blob/b3bcb8d949639475483b920ae816472b2b1b7d25/src/agentest/standards/cli.py#L361-L367) 在 `--strict` 下仍会放过 `level=warn` 的失败。这次 T3-018 恰好返回了这个级别。接入 CI 时，我会直接断言 `status` 和 `detail`。
 
 如果两组都变成了 `n/a`，可以沿着前面三份证据倒查。工具有没有成功写入？它关联的是哪类数据？AgentCard 有没有声明这类数据需要授权？
 
