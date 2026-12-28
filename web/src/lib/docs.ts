@@ -46,7 +46,8 @@ export const interactive = data.interactive;
 
 export function findDoc(slugParts: string[]): DocNode | undefined {
   const slug = slugParts.join("/");
-  return docs.find((d) => d.slug === slug);
+  // Static export can pass URL-encoded route parameters for non-ASCII filenames.
+  return docs.find((d) => d.slug === slug) ?? docs.find((d) => encodeURI(d.slug) === slug);
 }
 
 export function docsBySection(section: string): DocNode[] {
